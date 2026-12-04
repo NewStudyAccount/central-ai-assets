@@ -19,7 +19,7 @@
 
 | 产物 | 角色 |
 |---|---|
-| `docs/<模块>/<名称>-design.md` | **实施期唯一事实源**（讨论、决策、接口细节，中文） |
+| `docs/<项目>/<模块>/<名称>-design.md` | **实施期唯一事实源**（讨论、决策、接口细节，中文） |
 | `openspec/changes/<name>/design.md` | **实施视图**：关键决策摘要 + 指向 docs 定稿，声明"以定稿为准"，不复制细节 |
 | `openspec/specs/` | **长期行为规范基线**（Requirement/Scenario，archive 时由 delta 合入，跨需求累积） |
 | 既有契约/接入文档 | **对外交付**（S5 升版；OpenSpec 不替代字段级契约） |

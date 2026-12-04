@@ -8,8 +8,8 @@
 | `skills/` | DSH 技能（如 `refactor-flow` 改造流程） | 经 DSH `customSkillDirs` 挂载，技能更新 = `git pull` |
 | `.agents/skills/` | OpenSpec 工作流技能（openspec / propose / apply / archive / sync / explore） | 由 `openspec update` 在本仓内再生成，勿手改 |
 | `openspec/` | **OpenSpec Store**：`specs/` 行为规范基线 + `changes/` 变更 + `config.yaml`（中文 context/rules） | 团队唯一规范事实源；主代码仓经 `defaultStore` 引用，自身零文件 |
-| `docs/<模块>/` | 设计定稿、接口契约、接入文档、测试文档（如 `app_push/` 14 份） | **本仓为工作副本**；各代码仓分支上的同名 docs 暂留原处（待后续从分支移除后收敛为单份） |
-| `script/sql/` | 数据库 DDL 脚本（如 `push-ddl.sql`） | **本仓为工作副本**；代码仓分支上的同名副本暂留（同 docs 过渡期处理，`*.sql` 忽略策略的落地处） |
+| `docs/<项目>/<模块>/` | 设计定稿、接口契约、接入文档、测试文档（如 `central-control-project/app_push/` 14 份） | **本仓为工作副本**；各代码仓分支上的同名 docs 暂留原处（待后续从分支移除后收敛为单份） |
+| `script/<项目>/sql/` | 数据库 DDL 脚本（如 `central-control-project/sql/push-ddl.sql`） | **本仓为工作副本**；代码仓分支上的同名副本暂留（同 docs 过渡期处理，`*.sql` 忽略策略的落地处） |
 
 > **过渡期双份提示**：`docs/app_push/` 在 central-control-project 的 `feature_app_push_change_v1` 分支仍被跟踪（暂不动）。
 > 过渡期**以本仓副本为准编辑**，避免两处漂移；分支侧移除另行安排。
@@ -37,5 +37,6 @@ openspec config set defaultStore central-assets
 ## 约定
 
 - 代码仓保持零污染：不在代码仓提交 `docs/`、`openspec/`、`.dsh/`、`.agents/`。
-- 改造流程（refactor-flow）产出的分析稿/设计定稿写入 `docs/<模块>/`；OpenSpec change 装配与归档作用于本仓 `openspec/`。
+- 改造流程（refactor-flow）产出的分析稿/设计定稿写入 `docs/<项目>/<模块>/`；OpenSpec change 装配与归档作用于本仓 `openspec/`。
+- **多项目约定**：文档与 SQL 按 `<项目>/<模块>` 两层分目录；OpenSpec 的 specs 能力名与 changes 名**带项目前缀**（如 `central-push-device`、`central-push-device-pool`），避免多项目共用一个 Store 时撞名。
 - 本仓提交规范：技能与文档随时可提；`openspec/specs/` 只经 `openspec archive` 合入，不手改基线。
