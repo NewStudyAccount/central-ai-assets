@@ -1,6 +1,7 @@
 # central-ai-assets（过程资产仓）
 
 > **新机器搭建 / 双仓规范完整版 → [SETUP.md](SETUP.md)**（含架构原理、搭建命令、验证清单、排障表）。
+> **技能怎么用（含其他 AI 工具接入） → [SKILL-GUIDE.md](SKILL-GUIDE.md)**（7 技能清单、两路线选择、组合流程、对话样例、FAQ）。
 >
 > 代码仓（如 `central-control-project`）执行"本地覆盖"策略：`docs/`、`openspec/` 等过程产物不入库。
 > 本仓集中存放**三类过程资产**，供团队与各 AI 编码工具（DSH / OpenSpec）共享：
