@@ -8,10 +8,11 @@
 | `skills/` | DSH 技能（如 `refactor-flow` 改造流程） | 经 DSH `customSkillDirs` 挂载，技能更新 = `git pull` |
 | `.agents/skills/` | OpenSpec 工作流技能（openspec / propose / apply / archive / sync / explore） | 由 `openspec update` 在本仓内再生成，勿手改 |
 | `openspec/` | **OpenSpec Store**：`specs/` 行为规范基线 + `changes/` 变更 + `config.yaml`（中文 context/rules） | 团队唯一规范事实源；主代码仓经 `defaultStore` 引用，自身零文件 |
+| `docs/<模块>/` | 设计定稿、接口契约、接入文档、测试文档（如 `app_push/` 14 份） | **本仓为工作副本**；各代码仓分支上的同名 docs 暂留原处（待后续从分支移除后收敛为单份） |
+| `script/sql/` | 数据库 DDL 脚本（如 `push-ddl.sql`） | 已从代码仓迁入（代码仓 `*.sql` 忽略策略的落地处） |
 
-> **文档（docs/）不在此仓**：各代码仓的 `docs/<模块>/` 按该仓自身分支策略管理
-> （如 central-control-project 的 `feature_app_push_change_v1` 分支跟踪 `docs/app_push/`）。
-> 本仓仅在代码仓明确"不收过程文档"时承接其 docs——按需再启用，避免两处副本漂移。
+> **过渡期双份提示**：`docs/app_push/` 在 central-control-project 的 `feature_app_push_change_v1` 分支仍被跟踪（暂不动）。
+> 过渡期**以本仓副本为准编辑**，避免两处漂移；分支侧移除另行安排。
 
 ## 新成员接入（每台开发机两条 + 一处配置）
 
