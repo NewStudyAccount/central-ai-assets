@@ -5,15 +5,15 @@
 前置事实（对接前确认，不满足则先报告用户）：
 
 - `openspec --version` ≥ 2.0（1.x 的 `/opsx:*` 体系已废弃，不可用）
-- 仓库根已有 `openspec/config.yaml`（`openspec init` 已执行）
-- **OpenSpec 技能已随 init 装入项目 `.agents/skills/`**（DSH 扫描的 project-agents 根），会话技能目录含 6 个原生技能：
-  `openspec`（总入口）、`openspec-explore`（探索讨论）、`openspec-propose`（提案生成）、
+- **OpenSpec 根 = 过程资产仓 Store**：`central-assets`（`D:\bj\central-ai-assets`）已 `store register` 且机器级 `defaultStore=central-assets` 已配置——代码仓**不放 `openspec/`**，`new change / validate / status / archive` 在代码仓目录直接执行即自动作用于资产仓
+- **技能挂在资产仓**：`skills/`（refactor-flow）与 `.agents/skills/`（OpenSpec 6 技能），经 DSH `customSkillDirs`（profile `cordis.patch.yml`）挂载；会话技能目录应含 7 个技能：
+  `refactor-flow`、`openspec`（总入口）、`openspec-explore`（探索讨论）、`openspec-propose`（提案生成）、
   `openspec-apply-change`（实施）、`openspec-sync-specs`（delta 同步）、`openspec-archive-change`（归档）
 - **分工**：工作流步骤优先**加载对应 openspec 技能**执行；本文命令用于机器校验与脚手架
   （`new change` / `validate` / `status --json` / `archive --yes` 等）。两者冲突时以 openspec 技能的指引为准。
-- 产物语言与分工约定写在 `openspec/config.yaml` 的 `context`/`rules`——生成 artifact 前先读它
-- `.agents/skills/.openspec-target` 记录安装目标（`dsh` 等）；若 init 时误带了不用的工具目录
-  （如 `.trae/`），直接删除该目录即可，下次 `openspec update` 前用 `openspec init --tools dsh` 校正目标
+- 产物语言与分工约定写在**资产仓** `openspec/config.yaml` 的 `context`/`rules`——生成 artifact 前先读它
+- 零污染原则：代码仓若被 `openspec init` 生成了工具目录（`.agents/`、`.trae/`、`.codebuddy/` 等），一律清理；
+  工具目标校正用 `openspec init --tools dsh` 在**资产仓**执行，不在代码仓执行
 
 ## 三份产物分工（防漂移，向用户说明与写入 artifact 时都用此口径）
 
@@ -87,5 +87,6 @@ openspec doctor --json               # 根/引用健康（只读）
 
 ## 升级与团队同步
 
-- CLI 升级：`npm install -g @fission-ai/openspec@latest` 后在仓库跑 `openspec update`（刷新 `.agents/skills/` 等指令文件）。
-- 入库范围以**本仓库 `.gitignore` 现行约定为准**：`.dsh/skills/`、`.agents/skills/` 未被忽略（应提交，团队共享技能）；`openspec/` 当前被忽略——若要团队共享规范基线，需先与仓库维护者确认是否移出忽略清单（OpenSpec 的 specs 基线价值依赖入库）。
+- 新成员接入三步见**资产仓 `README.md`**（`store register` + `defaultStore` + DSH `customSkillDirs`）。
+- CLI 升级：`npm install -g @fission-ai/openspec@latest` 后在**资产仓**跑 `openspec update`（刷新 `.agents/skills/` 技能文件；不要在代码仓跑，避免重新生成工具目录）。
+- 入库范围：技能与文档随**资产仓** git 共享；`openspec/specs/` 基线只经 `openspec archive` 合入，不手改；代码仓保持零污染（`docs/`、`openspec/`、`.dsh/`、`.agents/` 均不入库）。
