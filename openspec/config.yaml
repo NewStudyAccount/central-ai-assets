@@ -1,0 +1,27 @@
+schema: spec-driven
+
+# 项目背景（展示给生成 artifact 的 AI）
+context: |
+  语言：所有 artifact（proposal/specs/design/tasks）正文使用中文；
+  specs 保持 Requirement / Scenario 结构格式（标题可用英文关键字，正文中文）。
+  项目：Java 单体多模块 Maven 仓库（Spring Cloud / MyBatis-Plus / Oracle），
+  文档惯例在 docs/<模块>/ 下（Markdown 中文），对外契约文档与接入文档单独成篇。
+  工作流约定（refactor-flow × OpenSpec 混合）：
+  - 设计讨论在 docs/<模块>/<名称>-analysis.md（决策登记表）→ <名称>-design.md（设计定稿，实施期唯一事实源）；
+  - 本目录 change 的 design.md 只是"实施视图"：摘要 + 指向 docs 定稿，不重复维护细节；
+  - tasks.md 由定稿 §实施拆分展开；实施遵守：并行子代理文件集互斥、禁跑构建、红线 grep 验查、统一编译；
+  - 口径变更须同步回写：决策登记表 + docs 定稿 + 本 change 的 specs/tasks，archive 前必须 validate 通过。
+
+# 各 artifact 规则
+rules:
+  proposal:
+    - 由设计定稿 §1/§2 提炼，保持精炼（为什么改、改什么、不做什么）
+    - 必须链接到 docs 下的分析稿与设计定稿
+  specs:
+    - 只收录行为规格与红线（"永不/必须/不得"），不收录字段级契约（字段归 docs 契约文档）
+    - 每条 Requirement 至少一个 Scenario；场景写可验证的 WHEN/THEN
+  design:
+    - 写作实施视图：关键决策摘要 + 指向 docs 设计定稿的链接，声明"以定稿为准"
+  tasks:
+    - 由设计定稿 §实施拆分（P1..Pn）展开为可勾选条目
+    - 文档同步（按定稿 §文档修订清单）与红线验查必须是独立条目
