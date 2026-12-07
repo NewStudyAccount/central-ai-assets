@@ -6,7 +6,7 @@
 
 - `openspec --version` ≥ 2.0（1.x 的 `/opsx:*` 体系已废弃，不可用）
 - **OpenSpec 根 = 过程资产仓 Store**：`central-assets`（`D:\bj\central-ai-assets`）已 `store register` 且机器级 `defaultStore=central-assets` 已配置——代码仓**不放 `openspec/`**，`new change / validate / status / archive` 在代码仓目录直接执行即自动作用于资产仓
-- **技能挂在资产仓**：`skills/`（refactor-flow）与 `.agents/skills/`（OpenSpec 6 技能），经 DSH `customSkillDirs`（profile `cordis.patch.yml`）挂载；会话技能目录应含 7 个技能：
+- **技能源在资产仓**：`skills/`（refactor-flow）与 `.agents/skills/`（OpenSpec 6 技能）。DSH 侧经**用户根 junction** 挂载（`~/.dsh/skills/refactor-flow` → 资产仓，配置见资产仓 `SETUP.md` §3④；profile 的 `customSkillDirs` 方案已弃用——patch id 对不上会被静默跳过）；会话技能目录应含 7 个技能：
   `refactor-flow`、`openspec`（总入口）、`openspec-explore`（探索讨论）、`openspec-propose`（提案生成）、
   `openspec-apply-change`（实施）、`openspec-sync-specs`（delta 同步）、`openspec-archive-change`（归档）
 - **分工**：工作流步骤优先**加载对应 openspec 技能**执行；本文命令用于机器校验与脚手架
@@ -26,7 +26,7 @@
 
 **口径变更三处回写**（比纯 skill 多一处机器校验）：决策登记表 + docs 定稿 + 本 change 的 `specs/` 与 `tasks.md`；archive 前必须 `validate` 通过。
 
-## S3 尾部：装配 change（定稿全绿后自动）
+## S3 尾部：装配 change（G2 拍板全绿后产出；产出随定稿一并交 G3 确认）
 
 ```powershell
 # 1. 建脚手架（name 必须 kebab-case，如 push-device-pool）
@@ -39,8 +39,8 @@ openspec instructions proposal --change <name> --json   # proposal/specs/design/
 #   design.md    ← 实施视图：决策摘要 + 指向 docs 定稿
 #   tasks.md     ← 定稿 §实施拆分 P1..Pn + 文档同步（§文档修订清单）+ 红线验查，全部为 checkbox
 
-# 3. 过门校验
-openspec validate <name> --json        # 必须 valid:true 才进 S4
+# 3. 过门校验（valid:true 后连同定稿交 G3 确认，确认才进 S4）
+openspec validate <name> --json
 ```
 
 纯文档/配置类改造（无行为变化）：在 change 目录 `.openspec.yaml` 加 `skip_specs: true`，否则 validate 因零 delta 失败。
@@ -53,16 +53,19 @@ openspec status --change <name> --json               # 任意时刻查 artifact/
 ```
 
 - 按 `tasks.md` 逐条实施并**当场勾选**（`- [x]`）；勾选即进度，`status` 反映。
-- refactor-flow S4 规则**叠加生效**：并行子代理文件集互抵/禁跑构建、红线 grep 验查、统一编译——OpenSpec 不管这些，不能省。
+- refactor-flow S4 规则**叠加生效**：并行子代理文件集互斥/禁跑构建、红线 grep 验查、统一编译——OpenSpec 不管这些，不能省。
+- **闸口 G4**：实施完成 → 展示编译结果 + diff 摘要 + 勾选进度，获用户确认才进 S5。
 
 ## S5 文档同步
 
 - 按 docs 定稿 §文档修订清单逐份升版（对外交付优先）+ 口径 grep review。
 - 这些条目在 `tasks.md` 里已有对应 checkbox，完成即勾。
+- **闸口 G5**：升版清单 + grep 结果展示后，获用户确认才进 S6。
 
-## S6 收口：归档
+## S6 收口：归档（**G6 确认后才执行，archive 不可逆**）
 
 ```powershell
+# 0. 闸口 G6：向用户展示待归档 change（tasks 全勾、validate 结果），获明确确认
 # 1. 归档前：tasks 全勾 + validate 通过
 openspec validate <name> --json
 
@@ -87,6 +90,6 @@ openspec doctor --json               # 根/引用健康（只读）
 
 ## 升级与团队同步
 
-- 新成员接入三步见**资产仓 `README.md`**（`store register` + `defaultStore` + DSH `customSkillDirs`）。
+- 新成员接入三步见**资产仓 `README.md`**（`store register` + `defaultStore` + 技能挂载 junction）。
 - CLI 升级：`npm install -g @fission-ai/openspec@latest` 后在**资产仓**跑 `openspec update`（刷新 `.agents/skills/` 技能文件；不要在代码仓跑，避免重新生成工具目录）。
 - 入库范围：技能与文档随**资产仓** git 共享；`openspec/specs/` 基线只经 `openspec archive` 合入，不手改；代码仓保持零污染（`docs/`、`openspec/`、`.dsh/`、`.agents/` 均不入库）。

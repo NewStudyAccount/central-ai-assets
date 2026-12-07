@@ -37,16 +37,17 @@
 
 ## 3. 路线 A：组合流程对照（谁在哪一步干什么）
 
-| 阶段 | refactor-flow 做什么 | OpenSpec 动作 | **你介入** |
+| 阶段 | refactor-flow 做什么 | OpenSpec 动作 | **你确认（闸口）** |
 |---|---|---|---|
-| S1 需求分析 | 产出 `analysis.md`（现状锚点到代码、方案对比、文末**决策登记表**） | — | — |
-| S2 决策门 | 把所有待定项**一次性**列出（每批 ≤4） | — | ★ **批量拍板**（当场回写登记表） |
-| S3 定稿+装配 | 登记表全绿 → 自动生成 `design.md`（不等你开口） | `new change` + 四件套从定稿派生 + `validate` 过门 | （需求已含"实施"意图则免） |
-| S4 代码实施 | 并行子代理、红线 grep 验查、统一编译 | `instructions apply` 取指引、按 `tasks.md` 逐条**勾选**、`status` 看进度 | ★ **确认开工**（唯一代码闸口） |
-| S5 文档同步 | 按定稿"文档修订清单"逐份升版 + 口径 grep review | 对应 tasks 条目勾选 | — |
-| S6 收口 | 变更清单 + 提交说明 | `archive --yes` → delta 合入 specs 基线 | — |
+| S1 需求分析 | 产出 `analysis.md`（现状锚点到代码、方案对比、文末**决策登记表**） | — | **G1** 确认分析稿摘要 |
+| S2 决策门 | 把所有待定项**一次性**列出（每批 ≤4） | — | **G2** 批量拍板（答复即确认，末轮复述"全绿"） |
+| S3 定稿+装配 | 登记表全绿 → 产出 `design.md`（不等你开口） | `new change` + 四件套从定稿派生 + `validate` 过门 | **G3** 确认定稿 + change 四件套 |
+| S4 代码实施 | 并行子代理、红线 grep 验查、统一编译 | `instructions apply` 取指引、按 `tasks.md` 逐条**勾选**、`status` 看进度 | **G4** 确认编译结果 + diff 摘要 |
+| S5 文档同步 | 按定稿"文档修订清单"逐份升版 + 口径 grep review | 对应 tasks 条目勾选 | **G5** 确认升版清单 + grep 结果 |
+| S6 收口 | 变更清单 + 提交说明 | `archive --yes` → delta 合入 specs 基线 | **G6** 确认归档（不可逆）后才执行 |
 
-**你全程只有两个介入点：S2 拍板、S4 确认开工。**其余阶段自动衔接——这是本组合与"手动推流程"的核心差别。
+**每个阶段产出都要你点头才进下一阶段（G1~G6 六个闸口，技能绝不自动推进）。**
+你可在一条消息里预授权后续闸口（如"定稿后直接做完再给我看"），视为当轮主动确认、仅当轮有效。
 
 ---
 
@@ -55,12 +56,21 @@
 **① 完整改造（最常见）**
 ```
 你：给消息中心加一个撤回功能，需要改后端和文档
-AI：（自动进 refactor-flow）→ 产出分析稿 + 决策登记表，一次性问你 3 个问题
-你：（拍板）
-AI：→ 生成设计定稿 + 装配 OpenSpec change，问"是否开始实施"
-你：开始
-AI：→ 按 tasks 实施、勾选、编译、同步文档 → archive 归档，给出变更清单
+AI：→ 产出分析稿 + 决策登记表，展示摘要（G1）
+你：可以（进入拍板）
+AI：→ 一次性问你 3 个问题
+你：（拍板；末轮 AI 复述"登记表全绿"——G2）
+AI：→ 产出设计定稿 + 装配 OpenSpec change，展示产出（G3）
+你：确认，开始实施
+AI：→ 按 tasks 实施、勾选、编译 → 展示 diff 摘要（G4）
+你：可以
+AI：→ 文档升版 + 口径 grep → 展示清单（G5）
+你：可以
+AI：→ 展示待归档 change（G6）
+你：归档
+AI：→ archive → specs 基线更新，给出变更清单
 ```
+> 想少点几次？在任一闸口回一句"后面连续做完再给我看"即可预授权（当轮有效）。
 
 **② 只讨论方案，不动代码**
 ```
@@ -84,7 +94,7 @@ AI：一次生成 proposal/specs/design/tasks → 你 review → openspec apply
 
 ## 5. 硬规则（技能会自己守，你知道即可）
 
-1. **S2 决策登记表未全绿不进 S3**；定稿未产出不进 S4——催也没用，除非你明说"跳过定稿直接改"。
+1. **逐级闸口 G1~G6**：上一阶段产出未获你确认不进下一阶段（含装配、实施、文档、归档）——催也没用，除非你当轮明说跳过或预授权（仅当轮有效）。
 2. **口径变更（包括你中途反悔）→ 三处当场回写**：决策登记表 + docs 定稿 + change 的 specs/tasks，不留尾巴。
 3. **`openspec/specs/` 基线只经 archive 合入，不手改**；代码仓**禁止**跑 `openspec init/update`（技能更新在资产仓跑）。
 4. 文档写资产仓 `docs/<项目>/<模块>/`（代码仓自收 docs 的按该仓约定）；过渡期代码仓分支副本冻结，**编辑只改资产仓**。
@@ -106,12 +116,14 @@ AI：一次生成 proposal/specs/design/tasks → 你 review → openspec apply
 |---|---|
 | OpenSpec 官方 6 技能 | 在**资产仓**执行 `openspec init --tools <工具id>`（或 `openspec update`），它会把技能装到该工具的约定目录（Claude→`.claude/skills/`、Codex/AGENTS 系→`.agents/skills/`、Trae→`.trae/skills/`…，完整列表见 OpenSpec 文档 Supported Tools）；**不要在代码仓执行**（零污染） |
 | refactor-flow 技能 | 标准 SKILL.md 格式（YAML frontmatter `name/description` + Markdown 正文 + 附属模板），复制或软链 `资产仓/skills/refactor-flow` 到该工具的技能目录即可；**没有技能机制的工具**，直接提示它「读 `<资产仓>/skills/refactor-flow/SKILL.md` 并遵循执行」，附 `templates/`、`references/` 按其内表读取 |
+| WorkBuddy（推荐挂载法） | 无 `customSkillDirs`；在 `~/.workbuddy/skills/` 为 7 个技能建 junction 指向资产仓（命令见 `SETUP.md` §3 ④-B）。`git pull` 即更新，代码仓零文件；WorkBuddy 的 Skill 加载器已验证可识别 junction |
 
 常见工具的技能挂载点（与 OpenSpec 的安装目标一致）：
 
 | 工具 | 项目级技能目录 |
 |---|---|
-| DSH | `.dsh/skills/`、`.agents/skills/`（本方案用 profile `customSkillDirs` 指资产仓，项目级留空） |
+| DSH | 用户根 junction：`~/.dsh/skills/refactor-flow` → 资产仓（`SETUP.md` §3④-A；profile `customSkillDirs` patch 方案已弃用，id 对不上会被静默跳过）；OpenSpec 技能在用户根 `~/.agents/skills/`（`openspec update` 生成）。项目级留空（零污染） |
+| WorkBuddy | `~/.workbuddy/skills/`（用户级，本方案用 junction 指资产仓）；`<代码仓>/.workbuddy/skills/` 为项目级，本方案**不用**以免污染代码仓 |
 | Claude Code | `.claude/skills/` |
 | Codex / AGENTS 兼容系 | `.agents/skills/` |
 | Trae / CodeBuddy / 其他 | 各自目录（`openspec init --tools <id>` 会告知） |
@@ -138,3 +150,4 @@ AI：一次生成 proposal/specs/design/tasks → 你 review → openspec apply
 | 日期 | 变更 |
 |---|---|
 | 2026-12-04 | 初版：7 技能清单、两路线选择、组合流程对照、对话样例、硬规则、跨工具使用、FAQ |
+| 2026-12-04 | 增补 WorkBuddy 挂载法（用户级 junction）与技能规则路径口径修正 |

@@ -17,10 +17,10 @@
 └──────────────────────────────────┬──────────────────────────────────────────────────┘
                                    │  跨仓接线只有两根，且都在【机器级、仓库外】：
                                    │  ① openspec defaultStore → 资产仓
-                                   │  ② DSH customSkillDirs   → 资产仓技能目录
+                                   │  ② 技能挂载（用户级 junction）→ 资产仓技能目录
                                    ▼
 ┌───────────────────────── 资产仓（central-ai-assets）────────────────────────────────┐
-│  skills/                  全局 DSH 技能（refactor-flow 等），customSkillDirs 挂载     │
+│  skills/                  全局技能（refactor-flow 等），用户级 junction 挂载          │
 │  .agents/skills/          OpenSpec 工作流 6 技能（openspec update 在本仓再生）        │
 │  openspec/                OpenSpec Store：specs/ 基线 + changes/ 变更 + config.yaml  │
 │  docs/<项目>/<模块>/       设计/契约/接入/测试文档（多项目分层）                       │
@@ -85,24 +85,52 @@ openspec config set defaultStore central-assets
 > 都自动读写资产仓的 `openspec/`，代码仓零文件。
 > 机器注册表位于 `%LOCALAPPDATA%\openspec\stores\registry.yaml`（机器状态，不入库）。
 
-### ④ DSH 挂载技能（机器级，一次性）
+### ④-A DSH 挂载技能（用户根 junction，机器级，一次性）
 
-编辑 DSH profile 补丁文件（路径 `C:\Users\<你>\.dsh\profiles\<profile>\cordis.patch.yml`，
-profile 名以 `$DSH_PROFILE` 为准，常见 `desktop`），在顶层数组**末尾追加**：
+用**目录联接（junction）**把资产仓技能接进 DSH 的**用户根**技能目录（DSH 默认扫描 `~/.dsh/skills`、`~/.agents/skills`，零配置）：
 
-```yaml
-# 过程资产仓技能挂载（central-ai-assets：refactor-flow + OpenSpec 工作流技能）
-- id: skill-filesystem
-  name: "@deepseek-ai/dsh-skill-filesystem"
-  config:
-    customSkillDirs:
-      - <ASSET>/skills          # Windows 路径用正斜杠，如 D:/bj/central-ai-assets/skills
-      - <ASSET>/.agents/skills
+```powershell
+$ASSET = 'D:\bj\central-ai-assets'
+$DSH   = "$env:USERPROFILE\.dsh\skills"
+New-Item -ItemType Directory -Force $DSH | Out-Null
+New-Item -ItemType Junction -Path "$DSH\refactor-flow" -Target "$ASSET\skills\refactor-flow"
+
+# OpenSpec 6 技能二选一：
+#  a) junction（与资产仓同源，git pull 即更新）——把下面 6 行逐个执行：
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.agents\skills" | Out-Null
+foreach ($s in 'openspec','openspec-explore','openspec-propose','openspec-apply-change','openspec-sync-specs','openspec-archive-change') {
+  New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\$s" -Target "$ASSET\.agents\skills\$s"
+}
+#  b) openspec 官方安装：openspec update（生成到其目标目录；若落在代码仓内，移入用户根并清理代码仓）
 ```
 
+> ⚠️ **已弃用**：profile `cordis.patch.yml` 的 `customSkillDirs` 方案不要用——patch 的 `id` 对不上真实行时会被
+> loader **静默跳过**（仅告警），症状是"改了配置技能却不出现"。
 > **改完需重启 DSH 会话**生效。技能目录应出现 7 个：
 > `refactor-flow`、`openspec`、`openspec-explore`、`openspec-propose`、
 > `openspec-apply-change`、`openspec-sync-specs`、`openspec-archive-change`。
+
+#### ④-B WorkBuddy 挂载技能（机器级，一次性；与 DSH 并存）
+
+WorkBuddy 没有 `customSkillDirs` 配置项，只扫描 `~/.workbuddy/skills/`（用户级）和 `<代码仓>/.workbuddy/skills/`（项目级）。
+用**目录联接（junction）**把资产仓技能接进用户级目录：技能正文与模板仍留在资产仓，`git pull` 即更新，代码仓零文件。
+
+```powershell
+$ASSET = 'D:\bj\central-ai-assets'
+$WB    = "$env:USERPROFILE\.workbuddy\skills"
+New-Item -ItemType Junction -Path "$WB\refactor-flow"         -Target "$ASSET\skills\refactor-flow"
+New-Item -ItemType Junction -Path "$WB\openspec"              -Target "$ASSET\.agents\skills\openspec"
+New-Item -ItemType Junction -Path "$WB\openspec-explore"      -Target "$ASSET\.agents\skills\openspec-explore"
+New-Item -ItemType Junction -Path "$WB\openspec-propose"      -Target "$ASSET\.agents\skills\openspec-propose"
+New-Item -ItemType Junction -Path "$WB\openspec-apply-change" -Target "$ASSET\.agents\skills\openspec-apply-change"
+New-Item -ItemType Junction -Path "$WB\openspec-sync-specs"   -Target "$ASSET\.agents\skills\openspec-sync-specs"
+New-Item -ItemType Junction -Path "$WB\openspec-archive-change" -Target "$ASSET\.agents\skills\openspec-archive-change"
+```
+
+> 已实测：WorkBuddy 的 Skill 加载器可识别 junction，7 个技能均可按名字加载（含 `templates/`、`references/` 附属文件）。
+> 若机器策略禁用 junction，退路是在用户级目录放薄 `SKILL.md`：正文写明"读 `<ASSET>/skills/<名>/SKILL.md` 并遵循，附属文件从该目录读取"。
+> **坑位**：junction 下技能 base 目录变成了 `~/.workbuddy/skills/<名>`，所以规则里凡涉及资产仓路径，一律以 OpenSpec Store `central-assets` 的 `local_path` 为准，**不要**用"base 目录上两级 = 资产仓根"推断。
+> `allowed-tools` 等 DSH/Claude 系字段在 WorkBuddy 中不一定生效（不会报错，只是不约束工具选择），不必迁移。
 
 ### ⑤ 代码仓 .gitignore 确认（一次性，随仓已有则跳过）
 
@@ -134,8 +162,8 @@ docs/            # 若该仓分支跟踪 docs（如 feature 分支），此行�
 openspec list --json
 # 2. Store 健康：healthy true、metadata valid true
 openspec doctor --json
-# 3. 技能：DSH 会话技能目录出现上述 7 个（重启后）
-# 4. 代码仓干净：git status 无过程产物噪音
+# 3. 技能：DSH 会话技能目录出现上述 7 个（重启后）；WorkBuddy 会话按名字能否加载到 7 个（④-B）
+# 4. 代码仓干净：git status 无过程产物噪音（含 .workbuddy/ 已被忽略）
 git -C <CODE> status --short
 ```
 
@@ -204,8 +232,8 @@ git -C <CODE> status --short
 
 | 场景 | 动作 |
 |---|---|
-| 发起一次改造 | 在代码仓会话里直接提需求（含"改造/重构/设计方案"），refactor-flow 自动接管：分析 → **批量拍板** → 定稿+装配 change → 实施 → 文档同步 → archive |
-| 你只需介入两点 | ① 拍板决策登记表；② 确认"开始实施"（需求已含实施意图时连这步也免） |
+| 发起一次改造 | 在代码仓会话里直接提需求（含"改造/重构/设计方案"），refactor-flow 接管：分析 → **批量拍板** → 定稿+装配 change → 实施 → 文档同步 → archive；**每阶段产出经你确认（G1~G6 闸口）才进下一阶段，绝不自动推进** |
+| 你在哪些点确认 | 六个闸口：G1 分析稿 → G2 拍板（答复即确认）→ G3 定稿+change → G4 编译/diff → G5 文档清单 → G6 归档（不可逆）；可在当轮预授权合并后续闸口 |
 | OpenSpec 命令 | 在**代码仓目录**直接跑：`openspec list` / `status --change <名>` / `validate <名>` / `archive <名> --yes`（自动落资产仓） |
 | 看规范基线 | `openspec list --specs`、`openspec show <能力名> --type spec` |
 | 改技能/模板 | 编辑 `<ASSET>/skills/...` → commit/push；队友 pull 即得 |
@@ -218,13 +246,15 @@ git -C <CODE> status --short
 
 | 现象 | 原因与处理 |
 |---|---|
-| 技能目录里没有 refactor-flow / openspec 技能 | `customSkillDirs` 未生效 → 确认 cordis.patch.yml 拼写（`@deepseek-ai/dsh-skill-filesystem`、正斜杠路径）→ **重启 DSH 会话** |
+| 技能目录里没有 refactor-flow / openspec 技能 | junction 未建或指向错 → 按 §3 ④-A 重建 `~/.dsh/skills/refactor-flow` 等 → **重启 DSH 会话**；（`customSkillDirs` patch 方案已弃用——id 对不上会被静默跳过） |
 | `openspec list` 的 root 指向错误 | 代码仓存在本地 `openspec/` 根会**遮蔽** defaultStore → 删除代码仓的 `openspec/` 目录；用 `openspec doctor --json` 复验 |
 | 报 openspec 版本/子命令不存在 | CLI 是 1.x → `npm install -g @fission-ai/openspec@latest`；升级后在**资产仓**跑一次 `openspec update` |
 | 代码仓 `git status` 出现 `.trae/`、`.agents/` 等噪音 | 有人在代码仓跑了 `openspec init/update` → 删除该目录；技能更新一律在资产仓执行 |
-| 改了技能不生效 | 项目根同名技能会**覆盖** customSkillDirs（项目根优先级更高）→ 检查代码仓是否残留 `.dsh/skills`、`.agents/skills` |
+| 改了技能不生效 | 项目根同名技能会**覆盖用户根**（项目根优先级更高）→ 检查代码仓是否残留 `.dsh/skills`、`.agents/skills`；junction 目标改的是资产仓原文件，改完确认读的是 junction 路径 |
 | 文档改了两边不一致 | 过渡期双份 → 记住**只改资产仓**；代码仓副本是冻结快照 |
 | 新机器 register 报已注册 | 注册表是机器级的 → 换机/重装后重新执行 §3 ③ 两条命令即可 |
+| WorkBuddy 里找不到 7 个技能 | 用户级 junction 未建或指向错 → 按 §3 ④-B 重建；确认 `~/.workbuddy/skills/<名>/SKILL.md` 可读；不要用项目级 `.workbuddy/skills` 往代码仓塞文件 |
+| WorkBuddy 技能里写文档写错位置 | 检查是否用了"base 目录上两级 = 资产仓根"的旧推断 → 统一以 Store `local_path` 为准，代码仓冻结副本只读 |
 
 ---
 
@@ -235,7 +265,7 @@ git -C <CODE> status --short
 1. 该仓 `.gitignore` 加第 3 节⑤的排除段（含 `.dsh/`、`.agents/` 等 AI 目录）；
 2. 文档/SQL 按 `docs/<新项目>/<模块>/`、`script/<新项目>/sql/` 落资产仓；
 3. OpenSpec 无需任何配置——defaultStore 全局生效，change/specs 命名加 `<新项目>` 前缀；
-4. 技能无需任何配置——customSkillDirs 全局生效。
+4. 技能无需任何配置——用户根 junction（§3 ④-A）全局生效。
 
 ### 8.2 拆第二个 Store（按需，触发条件：权限隔离 / 域独立 / 合规归档）
 
@@ -260,3 +290,5 @@ openspec store register <第二个仓路径> --id <新id>
 | 日期 | 变更 |
 |---|---|
 | 2026-12-04 | 初版：双仓架构、机器级接线、分层与命名约定、新机器搭建手册 |
+| 2026-12-04 | 增补 §3 ④-B WorkBuddy junction 挂载技能；修正 junction 下"base 目录上两级=资产仓根"失效的推断 |
+| 2026-12-07 | DSH 挂载改**用户根 junction**（§3 ④-A，弃用 customSkillDirs patch——id 不匹配被静默跳过）；refactor-flow 改为 **G1~G6 逐级确认闸门**（见 `SKILL-GUIDE.md` §3） |
