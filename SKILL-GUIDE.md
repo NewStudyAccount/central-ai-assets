@@ -17,7 +17,7 @@
 | **openspec-sync-specs** | 把 delta 规范同步进基线但**不归档**（想先落规范、继续改代码时） | "openspec sync" |
 | **openspec-archive-change** | 归档完成的 change：delta 合入 `openspec/specs/` 基线 | "openspec archive" |
 
-> 所有 openspec 命令在**代码仓目录**执行即可，经 defaultStore 自动读写资产仓（见 SETUP.md §3③）。
+> 所有 openspec 命令在**代码仓目录**执行即可，经代码仓指针文件（`openspec/config.yaml`，3 行）自动读写资产仓（见 SETUP.md §3③）。
 
 ---
 
@@ -107,7 +107,7 @@ AI：一次生成 proposal/specs/design/tasks → 你 review → openspec apply
 
 **哪些部分与工具无关（直接可用）**：
 - 双仓架构、`.gitignore` 排除、`docs/<项目>/<模块>` 分层、SQL 分层——纯 git/文件系统约定；
-- OpenSpec Store 机制——`store register` + `defaultStore` 是**机器级 CLI 状态**，任何能跑 shell 的工具都自动生效；
+- OpenSpec Store 机制——`store register` 是**机器级 CLI 状态**（注册表在 `%LOCALAPPDATA%`），代码仓归属由 3 行指针 `openspec/config.yaml` 声明；任何能跑 shell 的工具都自动生效；
 - `openspec/` 里的中文 `config.yaml`（context/rules）——所有工具生成 artifact 时共享同一套约定。
 
 **需要按工具适配的两件事**：

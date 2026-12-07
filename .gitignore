@@ -8,3 +8,13 @@
 /dataSources.local.xml
 .idea
 
+# ===== 本地覆盖（AI 工具运行产物不入库；注意 .agents/skills 是权威技能源，不可忽略）=====
+.workbuddy/
+.dsh/
+.trae/
+.claude/
+.cursor/
+.codebuddy/
+.continue/
+.aider*
+

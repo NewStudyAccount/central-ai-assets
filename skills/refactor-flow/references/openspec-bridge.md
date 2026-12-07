@@ -5,7 +5,7 @@
 前置事实（对接前确认，不满足则先报告用户）：
 
 - `openspec --version` ≥ 2.0（1.x 的 `/opsx:*` 体系已废弃，不可用）
-- **OpenSpec 根 = 过程资产仓 Store**：`central-assets`（`D:\bj\central-ai-assets`）已 `store register` 且机器级 `defaultStore=central-assets` 已配置——代码仓**不放 `openspec/`**，`new change / validate / status / archive` 在代码仓目录直接执行即自动作用于资产仓
+- **OpenSpec 根 = 过程资产仓 Store**：代码仓根有 **3 行指针** `openspec/config.yaml`（`store: central-assets`），指向已 `store register` 的资产仓；机器上**不设 `defaultStore`**。`new change / validate / status / archive` 在代码仓目录直接执行即经指针作用于资产仓（`openspec doctor --json` 应见 `source: declared`；为 `null` 或报错说明缺指针，先补文件再干活）
 - **技能源在资产仓**：`skills/`（refactor-flow）与 `.agents/skills/`（OpenSpec 6 技能）。DSH 侧经**用户根 junction** 挂载（`~/.dsh/skills/refactor-flow` → 资产仓，配置见资产仓 `SETUP.md` §3④；profile 的 `customSkillDirs` 方案已弃用——patch id 对不上会被静默跳过）；会话技能目录应含 7 个技能：
   `refactor-flow`、`openspec`（总入口）、`openspec-explore`（探索讨论）、`openspec-propose`（提案生成）、
   `openspec-apply-change`（实施）、`openspec-sync-specs`（delta 同步）、`openspec-archive-change`（归档）
@@ -90,6 +90,6 @@ openspec doctor --json               # 根/引用健康（只读）
 
 ## 升级与团队同步
 
-- 新成员接入三步见**资产仓 `README.md`**（`store register` + `defaultStore` + 技能挂载 junction）。
+- 新成员接入见**资产仓 `README.md` / `SETUP.md` §3③**（`store register` + 代码仓 3 行指针文件 + 技能挂载 junction）。
 - CLI 升级：`npm install -g @fission-ai/openspec@latest` 后在**资产仓**跑 `openspec update`（刷新 `.agents/skills/` 技能文件；不要在代码仓跑，避免重新生成工具目录）。
-- 入库范围：技能与文档随**资产仓** git 共享；`openspec/specs/` 基线只经 `openspec archive` 合入，不手改；代码仓保持零污染（`docs/`、`openspec/`、`.dsh/`、`.agents/` 均不入库）。
+- 入库范围：技能与文档随**资产仓** git 共享；`openspec/specs/` 基线只经 `openspec archive` 合入，不手改；代码仓保持零污染（`docs/`、`openspec/`（仅 3 行指针 `openspec/config.yaml`）、`.dsh/`、`.agents/` 均不入库）。

@@ -19,7 +19,7 @@ description: 当用户提出需要"需求分析→方案决策→设计定稿→
 |---|---|---|
 | **S1 需求分析** | `<docs>/<项目>/<模块>/<名称>-analysis.md`（按 `templates/analysis.md`；代码仓自收 docs 时按该仓约定） | 需求拆为 R-x 编号；现状锚点到代码文件/方法；文末有**决策登记表**（全部"待定"）；产出摘要经 **G1** 确认才进 S2 |
 | **S2 决策门** | 登记表全部"已定案" | **批量**问完所有待定项（`ask_user_question` 每批 ≤4 项，多批在同一会话内连续问完）；答复后**当场**回写登记表；复述"全绿"状态后**停下等待用户明确回复确认（G2）**——拍板答复只完成回写，**本身不等于 G2**，未获明确回复前不得产出定稿 |
-| **S3 设计定稿** | ① `<名称>-design.md`（按 `templates/design.md`）；② OpenSpec change 装配（`openspec new change` 经 defaultStore 落**资产仓 Store** + 四件套派生 + `validate` 过门，见 `references/openspec-bridge.md`）——**分两步：G2 通过后先产出定稿，经用户确认（G3a）才装配 change；装配+validate 产出后停在 G3** | 定稿含差异对照、详细设计、实施拆分、文档修订清单、决策记录，全文无"待定"残留；**G3a：定稿产出摘要获用户明确回复确认后才开始装配**；change `validate` 为 `valid:true`；**G3：定稿+装配产出经用户明确回复确认才进 S4** |
+| **S3 设计定稿** | ① `<名称>-design.md`（按 `templates/design.md`）；② OpenSpec change 装配（`openspec new change` 经**代码仓指针文件**落**资产仓 Store** + 四件套派生 + `validate` 过门，见 `references/openspec-bridge.md`）——**分两步：G2 通过后先产出定稿，经用户确认（G3a）才装配 change；装配+validate 产出后停在 G3** | 定稿含差异对照、详细设计、实施拆分、文档修订清单、决策记录，全文无"待定"残留；**G3a：定稿产出摘要获用户明确回复确认后才开始装配**；change `validate` 为 `valid:true`；**G3：定稿+装配产出经用户明确回复确认才进 S4** |
 | **S4 代码实施** | 代码改动，`tasks.md` 逐条勾选 | `openspec instructions apply` 取指引、按 tasks 实施；并行子代理**文件集互斥且不跑构建**；统一编译通过；**红线 grep 验查**通过；编译结果+diff 摘要经 **G4** 确认才进 S5 |
 | **S5 文档同步** | 按定稿"文档修订清单"逐份升版（对应 `tasks.md` 条目勾选） | 统一口径 grep review，旧表述 0 残留；升版清单+grep 结果经 **G5** 确认才进 S6 |
 | **S6 收口** | 变更清单 + 提交说明；**`openspec archive <name> --yes`**（delta 合入 `openspec/specs/` 基线，change 归档） | `references/checklists.md` 全项通过；archive 前 `validate` 通过、tasks 全勾，且**归档动作经 G6 确认（不可逆）** |
@@ -38,7 +38,7 @@ description: 当用户提出需要"需求分析→方案决策→设计定稿→
 
 - 每个闸口必须拿到用户**当轮明确肯定**（"可以/继续/确认/开始"）才进下一阶段；**技能不得自行推进**，也不得以"原始需求已含实施意图"为由跳过闸口。
 - **预授权**：用户可在一条消息里预先授权后续闸口（如"定稿后直接做完再给我看"），视为其当轮主动确认，仅当轮有效；**除此以外，任何闸口都必须逐个拿到明确回复，产出文件/完成修改不构成任何闸口的确认**。
-- 若 defaultStore 未配置或 CLI 缺失/过旧，先报告用户并按 `references/openspec-bridge.md` 前置条件处理（不算闸口，但也不得擅自继续）。
+- 若代码仓缺指针文件（`openspec/config.yaml`，`openspec doctor --json` 的 `source` 不是 `declared`）或 CLI 缺失/过旧，先报告用户并按 `references/openspec-bridge.md` 前置条件处理（不算闸口，但也不得擅自继续）。
 
 ## 硬规则
 

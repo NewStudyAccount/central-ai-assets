@@ -1,7 +1,7 @@
 # 代码仓 / 资产仓 双仓规范与新机器搭建手册
 
 > 适用范围：所有使用 DSH + OpenSpec 进行 AI 辅助开发的代码仓库。
-> 目标：**代码仓零污染**（只有代码），**资产集中共享**（技能 / 规范文档 / SQL / OpenSpec Store）。
+> 目标：**代码仓零污染**（只有代码 + 一个 3 行的 Store 指针文件），**资产集中共享**（技能 / 规范文档 / SQL / OpenSpec Store）。
 > 本文件是唯一搭建依据；日常流程见 `skills/refactor-flow/SKILL.md`，接入速查见 `README.md`。
 
 ---
@@ -12,12 +12,13 @@
 ┌───────────────────────── 代码仓（例 central-control-project）─────────────────────────┐
 │  src/、pom.xml、配置…            ← 只存代码，git 历史干净                              │
 │  docs/、script/sql（过渡期冻结副本）← 已跟踪例外，暂不动，编辑以资产仓为准              │
-│  .gitignore「本地覆盖」段          ← 排除 docs/、openspec/、*.sql、AI 工具目录         │
-│  ✗ 无 openspec/  ✗ 无 .dsh/  ✗ 无 .agents/   （零文件指向资产仓）                     │
+│  .gitignore「本地覆盖」段          ← 排除 docs/、openspec/*、*.sql、AI 工具目录         │
+│  openspec/config.yaml（3 行指针）  ← 唯一入库的 openspec 文件，声明归属哪个资产库        │
+│  ✗ 无 openspec/specs、changes   ✗ 无 .dsh/   ✗ 无 .agents/                            │
 └──────────────────────────────────┬──────────────────────────────────────────────────┘
-                                   │  跨仓接线只有两根，且都在【机器级、仓库外】：
-                                   │  ① openspec defaultStore → 资产仓
-                                   │  ② 技能挂载（用户级 junction）→ 资产仓技能目录
+                                   │  跨仓接线两根：
+                                   │  ① 代码仓指针文件（store: <id>）→ 资产仓 OpenSpec Store
+                                   │  ② 技能挂载（用户级 junction，机器级）→ 资产仓技能目录
                                    ▼
 ┌───────────────────────── 资产仓（central-ai-assets）────────────────────────────────┐
 │  skills/                  全局技能（refactor-flow 等），用户级 junction 挂载          │
@@ -32,8 +33,9 @@
 **隔离原理（为什么互不污染）**
 1. 两个独立 git 仓库，`git add` 各圈各的——资产仓不收代码，代码仓历史不收资产；
 2. 代码仓 `.gitignore` 排除全部过程产物（含 AI 工具目录），`git status` 只有代码变更；
-3. 跨仓引用**不落任何仓库文件**，全部放在机器级配置（openspec 注册表 + DSH profile）——
-   换机器只需重做第 3 节的命令，代码仓 clone 下来原样可用。
+3. 跨仓引用只有一处落在代码仓：`openspec/config.yaml`（3 行指针，声明归属哪个 Store），
+   其余都在机器级（Store 注册表 + 技能 junction）——换机器重做第 3 节的命令即可；
+   代码仓 clone 下来靠指针自动找到资产仓，不改一行代码。
 
 **数据流向（单向权威）**
 | 数据 | 权威位置 | 说明 |
@@ -74,15 +76,27 @@ git clone <代码仓远端地址> <CODE>
 npm install -g @fission-ai/openspec@latest   # 确认 openspec --version ≥ 2.0
 ```
 
-### ③ 注册资产仓为 OpenSpec Store（机器级，一次性）
+### ③ 注册资产仓为 Store，并给代码仓放指针（机器级 + 代码仓各一次）
 
 ```powershell
+# 3.1 注册资产仓（机器级，一次性）
 openspec store register <ASSET> --id central-assets
-openspec config set defaultStore central-assets
+
+# 3.2 机器上不设默认 Store；若该机器曾配过，清掉残留
+openspec config unset defaultStore
 ```
 
-> 作用：此后在**任何代码仓目录**执行 `openspec new change / list / status / validate / archive`
-> 都自动读写资产仓的 `openspec/`，代码仓零文件。
+在代码仓 `<CODE>/openspec/config.yaml` 放 3 行指针：
+
+```yaml
+# Store 指针：specs/changes 落在资产仓 <ASSET>
+store: central-assets
+```
+
+> 作用：在代码仓里执行 `openspec new change / list / status / validate / archive` 都自动读写资产仓的
+> `openspec/`，解析结果 `source: declared`。
+> **为什么不设默认 Store**：机器级默认会让"没有指针的目录"也悄悄写进某个资产库，多仓并存时极易写错；
+> 纯指针模式下缺指针就直接报 `root: null`，错误立刻暴露，归属永远可解释。
 > 机器注册表位于 `%LOCALAPPDATA%\openspec\stores\registry.yaml`（机器状态，不入库）。
 
 ### ④-A DSH 挂载技能（用户根 junction，机器级，一次性）
@@ -113,7 +127,7 @@ foreach ($s in 'openspec','openspec-explore','openspec-propose','openspec-apply-
 #### ④-B WorkBuddy 挂载技能（机器级，一次性；与 DSH 并存）
 
 WorkBuddy 没有 `customSkillDirs` 配置项，只扫描 `~/.workbuddy/skills/`（用户级）和 `<代码仓>/.workbuddy/skills/`（项目级）。
-用**目录联接（junction）**把资产仓技能接进用户级目录：技能正文与模板仍留在资产仓，`git pull` 即更新，代码仓零文件。
+用**目录联接（junction）**把资产仓技能接进用户级目录：技能正文与模板仍留在资产仓，`git pull` 即更新，代码仓不落技能文件。
 
 ```powershell
 $ASSET = 'D:\bj\central-ai-assets'
@@ -139,7 +153,8 @@ New-Item -ItemType Junction -Path "$WB\openspec-archive-change" -Target "$ASSET\
 ```gitignore
 # ===== 本地覆盖（过程产物不入库）=====
 CLAUDE.md
-openspec/
+openspec/*               # 目录内容全部忽略……
+!openspec/config.yaml    # ……但 Store 指针必须入库，否则 clone 后定位不到资产仓
 *.sql
 docs/            # 若该仓分支跟踪 docs（如 feature 分支），此行只影响未跟踪文件
 .dsh/
@@ -153,12 +168,14 @@ docs/            # 若该仓分支跟踪 docs（如 feature 分支），此行�
 .aider*
 ```
 
+> ⚠️ 必须用 `openspec/*` 而不是 `openspec/`：目录被整体排除时，`!openspec/config.yaml` 例外**不生效**
+> （Git 不会扫描被排除目录内的文件，"指针找不到资产仓"通常就是这个原因）。
 > ⚠️ 忽略规则**只对未跟踪文件生效**：已被跟踪的 docs/sql 不受其影响（过渡期"分支冻结"即此意）。
 
 ### ⑥ 验证清单（全部通过才算搭好）
 
 ```powershell
-# 1. Store 解析：root.path 应为 <ASSET>，source 为 global_default
+# 1. Store 解析：root.path 应为 <ASSET>，source 为 declared（指针生效）；为 null 说明缺指针
 openspec list --json
 # 2. Store 健康：healthy true、metadata valid true
 openspec doctor --json
@@ -177,7 +194,7 @@ git -C <CODE> status --short
 | 类型 | 代码仓表现 | 去处 |
 |---|---|---|
 | 设计/契约/接入/测试文档 | `docs/` 被忽略（过渡期已跟踪的冻结不动） | `<ASSET>/docs/<项目>/<模块>/` |
-| OpenSpec 规范与变更 | 无 `openspec/` 目录 | `<ASSET>/openspec/`（经 defaultStore 自动） |
+| OpenSpec 规范与变更 | 只有 3 行指针 `openspec/config.yaml`，无 `specs/`、`changes/` | `<ASSET>/openspec/`（经指针自动） |
 | DSH / 编辑器技能目录 | `.dsh/`、`.agents/`、`.codebuddy/`、`.trae/` 被忽略且保持空 | `<ASSET>/skills/`、`<ASSET>/.agents/skills/` |
 | SQL 脚本 | `*.sql` 被忽略（过渡期已跟踪的冻结不动） | `<ASSET>/script/<项目>/sql/` |
 
@@ -186,8 +203,9 @@ git -C <CODE> status --short
 - 不手工往资产仓 `openspec/specs/` 写基线（只经 `openspec archive` 合入）；
 - 过渡期不删改代码仓分支上已跟踪的 docs/sql 冻结副本（移除另行统一安排）。
 
-**唯一例外**（按需）：若采用"项目指针"方式接第二个 Store，代码仓放 3 行 `openspec/config.yaml`
-（`store: <id>`），需在 `.gitignore` 开 `!openspec/config.yaml` 例外——单 Store 阶段不需要。
+**指针文件（常态，不是例外）**：每个代码仓根放 `openspec/config.yaml`（`store: <id>`，3 行），
+`.gitignore` 用 `openspec/*` + `!openspec/config.yaml`。它是代码仓里**唯一入库的 openspec 文件**，
+也是"这个仓归哪个资产库"的唯一声明处；缺它就直接报 `root: null`，不会误写进别的资产库。
 
 ---
 
@@ -234,7 +252,7 @@ git -C <CODE> status --short
 |---|---|
 | 发起一次改造 | 在代码仓会话里直接提需求（含"改造/重构/设计方案"），refactor-flow 接管：分析 → **批量拍板** → 定稿+装配 change → 实施 → 文档同步 → archive；**每阶段产出经你确认（G1~G6 闸口）才进下一阶段，绝不自动推进** |
 | 你在哪些点确认 | 六个闸口：G1 分析稿 → G2 拍板（答复即确认）→ G3 定稿+change → G4 编译/diff → G5 文档清单 → G6 归档（不可逆）；可在当轮预授权合并后续闸口 |
-| OpenSpec 命令 | 在**代码仓目录**直接跑：`openspec list` / `status --change <名>` / `validate <名>` / `archive <名> --yes`（自动落资产仓） |
+| OpenSpec 命令 | 在**代码仓目录**直接跑：`openspec list` / `status --change <名>` / `validate <名>` / `archive <名> --yes`（经指针落资产仓；先 `list --json` 确认 root） |
 | 看规范基线 | `openspec list --specs`、`openspec show <能力名> --type spec` |
 | 改技能/模板 | 编辑 `<ASSET>/skills/...` → commit/push；队友 pull 即得 |
 | 写文档 | `<ASSET>/docs/<项目>/<模块>/`（代码仓自收 docs 的仓按该仓约定） |
@@ -247,12 +265,12 @@ git -C <CODE> status --short
 | 现象 | 原因与处理 |
 |---|---|
 | 技能目录里没有 refactor-flow / openspec 技能 | junction 未建或指向错 → 按 §3 ④-A 重建 `~/.dsh/skills/refactor-flow` 等 → **重启 DSH 会话**；（`customSkillDirs` patch 方案已弃用——id 对不上会被静默跳过） |
-| `openspec list` 的 root 指向错误 | 代码仓存在本地 `openspec/` 根会**遮蔽** defaultStore → 删除代码仓的 `openspec/` 目录；用 `openspec doctor --json` 复验 |
+| `openspec list` 的 root 指向错误 / 为 null | 缺指针 → 补 `<CODE>/openspec/config.yaml`（`store: central-assets`）；代码仓残留旧 `openspec/`（含 specs、changes）会按 nearest 解析 → 只保留 config.yaml；用 `openspec doctor --json` 复验 |
 | 报 openspec 版本/子命令不存在 | CLI 是 1.x → `npm install -g @fission-ai/openspec@latest`；升级后在**资产仓**跑一次 `openspec update` |
 | 代码仓 `git status` 出现 `.trae/`、`.agents/` 等噪音 | 有人在代码仓跑了 `openspec init/update` → 删除该目录；技能更新一律在资产仓执行 |
 | 改了技能不生效 | 项目根同名技能会**覆盖用户根**（项目根优先级更高）→ 检查代码仓是否残留 `.dsh/skills`、`.agents/skills`；junction 目标改的是资产仓原文件，改完确认读的是 junction 路径 |
 | 文档改了两边不一致 | 过渡期双份 → 记住**只改资产仓**；代码仓副本是冻结快照 |
-| 新机器 register 报已注册 | 注册表是机器级的 → 换机/重装后重新执行 §3 ③ 两条命令即可 |
+| 新机器 register 报已注册 | 注册表是机器级的 → 换机/重装后重新执行 §3 ③ 的注册命令即可 |
 | WorkBuddy 里找不到 7 个技能 | 用户级 junction 未建或指向错 → 按 §3 ④-B 重建；确认 `~/.workbuddy/skills/<名>/SKILL.md` 可读；不要用项目级 `.workbuddy/skills` 往代码仓塞文件 |
 | WorkBuddy 技能里写文档写错位置 | 检查是否用了"base 目录上两级 = 资产仓根"的旧推断 → 统一以 Store `local_path` 为准，代码仓冻结副本只读 |
 
@@ -262,10 +280,11 @@ git -C <CODE> status --short
 
 ### 8.1 接入一个新代码仓
 
-1. 该仓 `.gitignore` 加第 3 节⑤的排除段（含 `.dsh/`、`.agents/` 等 AI 目录）；
-2. 文档/SQL 按 `docs/<新项目>/<模块>/`、`script/<新项目>/sql/` 落资产仓；
-3. OpenSpec 无需任何配置——defaultStore 全局生效，change/specs 命名加 `<新项目>` 前缀；
-4. 技能无需任何配置——用户根 junction（§3 ④-A）全局生效。
+1. 该仓 `.gitignore` 加第 3 节⑤的排除段（`openspec/*` + `!openspec/config.yaml`、`.dsh/`、`.agents/` 等）；
+2. 放指针：`openspec/config.yaml` 写 `store: central-assets`（多 Store 时写对应 id）；
+3. 文档/SQL 按 `docs/<新项目>/<模块>/`、`script/<新项目>/sql/` 落资产仓；
+4. change/specs 命名加 `<新项目>` 前缀（多项目共用一个 Store 时避免撞名）；
+5. 技能无需任何配置——用户根 junction（§3 ④-A）全局生效。
 
 ### 8.2 拆第二个 Store（按需，触发条件：权限隔离 / 域独立 / 合规归档）
 
@@ -273,10 +292,11 @@ git -C <CODE> status --short
 # 1. 新建第二个资产仓（或复制现有结构），含 openspec/ 骨架
 # 2. 注册（机器级，多一条）
 openspec store register <第二个仓路径> --id <新id>
-# 3. 让该域的代码仓选中它，三选一：
-#    a) 代码仓放 3 行指针文件 openspec/config.yaml：store: <新id>（.gitignore 开 !openspec/config.yaml 例外）
-#    b) 每次命令带 --store <新id>
-#    c) 临时切换机器 defaultStore（仅单域专注期）
+# 3. 让该域的代码仓选中它（推荐 a）：
+#    a) 代码仓放 3 行指针文件 openspec/config.yaml：store: <新id>
+#       （.gitignore 用 openspec/* + !openspec/config.yaml）
+#    b) 每次命令带 --store <新id>（临时可用，易漏，不建议常态化）
+#    c) 切换机器 defaultStore —— 已弃用：会让无指针目录的归属变得不可解释
 # 4. 跨域只读引用（可选）：在主 Store 的 config.yaml 加 references: [<新id>]
 ```
 
@@ -292,3 +312,4 @@ openspec store register <第二个仓路径> --id <新id>
 | 2026-12-04 | 初版：双仓架构、机器级接线、分层与命名约定、新机器搭建手册 |
 | 2026-12-04 | 增补 §3 ④-B WorkBuddy junction 挂载技能；修正 junction 下"base 目录上两级=资产仓根"失效的推断 |
 | 2026-12-07 | DSH 挂载改**用户根 junction**（§3 ④-A，弃用 customSkillDirs patch——id 不匹配被静默跳过）；refactor-flow 改为 **G1~G6 逐级确认闸门**（见 `SKILL-GUIDE.md` §3） |
+| 2026-12-07 | **接线改纯指针模式**：取消 `defaultStore`（§3 ③ = 注册 Store + 代码仓 3 行指针 `openspec/config.yaml`）；`.gitignore` 改 `openspec/*` + `!openspec/config.yaml`；验证期望 `source: declared`，缺指针报 `root: null`；同步修订 §1/§3/§4/§6/§7/§8 |
