@@ -63,6 +63,24 @@
 
 设资产仓克隆到 `<ASSET>`（例 `D:\bj\central-ai-assets`），代码仓克隆到 `<CODE>`。
 
+> **一键脚本**：③~⑥（注册 Store、清 defaultStore、代码仓指针 + `.gitignore`、技能挂载、验证）可用
+> `script/setup-pure-pointer.ps1` 自动完成，幂等可重复跑（已正确的跳过，残留只移动不删除）：
+> ```powershell
+> # 新机器：注册两个资产仓 + 挂技能
+> powershell -ExecutionPolicy Bypass -File <ASSET>\script\setup-pure-pointer.ps1 `
+>   -ExtraStore 'project-ai-v2-assets=<v2资产仓路径>' -MountSkills
+> # 代码仓补指针（=后为 Store id、=项目名，项目名默认取目录名）；-DryRun 先演练，-CleanStale 清残留
+> powershell -ExecutionPolicy Bypass -File <ASSET>\script\setup-pure-pointer.ps1 -Code <CODE>
+> ```
+> **docs/SQL 落位**同样一键（权威位置 `<ASSET>\docs\<项目>\`、`<ASSET>\script\<项目>\sql\`）：
+> ```powershell
+> # 建资产仓目录骨架 + 把代码仓 docs/ 副本拷进资产仓（资产仓已有且不同则跳过，源不动）
+> ... -Code <CODE> -InitDocs -MigrateDocs
+> # 新仓捷径：代码仓 docs 直接做成指向资产仓的 junction（有冻结 docs 副本的仓会拒绝）
+> ... -Code <CODE> -InitDocs -DocsLink
+> ```
+> 下面的手工步骤保留作为原理说明与脚本不可用时的退路。
+
 ### ① 克隆两个仓库
 
 ```powershell
@@ -313,3 +331,4 @@ openspec store register <第二个仓路径> --id <新id>
 | 2026-12-04 | 增补 §3 ④-B WorkBuddy junction 挂载技能；修正 junction 下"base 目录上两级=资产仓根"失效的推断 |
 | 2026-12-07 | DSH 挂载改**用户根 junction**（§3 ④-A，弃用 customSkillDirs patch——id 不匹配被静默跳过）；refactor-flow 改为 **G1~G6 逐级确认闸门**（见 `SKILL-GUIDE.md` §3） |
 | 2026-12-07 | **接线改纯指针模式**：取消 `defaultStore`（§3 ③ = 注册 Store + 代码仓 3 行指针 `openspec/config.yaml`）；`.gitignore` 改 `openspec/*` + `!openspec/config.yaml`；验证期望 `source: declared`，缺指针报 `root: null`；同步修订 §1/§3/§4/§6/§7/§8 |
+| 2026-12-08 | 新增一键脚本 `script/setup-pure-pointer.ps1`（`.cmd` 双击入口）：自动完成 §3 ③~⑥，幂等；实测兼容 openspec CLI 2.3.x 的 `root.source`/`root.healthy` 输出结构 |
