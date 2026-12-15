@@ -33,6 +33,7 @@
 | userId | Long | `a.USER_ID =` | 按绑定用户（自然人）精确匹配 |
 | userIds | List\<Long> | `a.USER_ID IN` | 批量精确，与 `userId` AND 叠加 |
 | userName | String | `a.USER_NAME LIKE %..%` | 登录账号，模糊（自动 trim） |
+| userNames | List\<String> | `a.USER_NAME IN` | 登录账号**批量精确匹配**，上限 500（超限 400）；trim/去空/去重，空列表视为不传；与 `userName` 同时传入时 AND 叠加 |
 | realName | String | SM4 加密后 `a.REAL_NAME = 密文` | 姓名**等值**（SM4 加密列无法模糊） |
 | mobile | String | SM4 加密后 `a.MOBILE = 密文` | 手机号**等值**（同上） |
 | employeeNo | String | `a.EMPLOYEE_NO LIKE %..%` | 学号/工号，模糊 |
@@ -67,6 +68,7 @@
 - **学生默认兜底**：账号**无任何角色记录**时展示为学生（roleType=4）。筛选 `roleType=4` 时按 `NOT EXISTS(角色行) OR 最新角色=4` 匹配，与展示口径一致；`roleTypeList` 含 4 时同理。
 - **真实登录**：`LOGIN_STATUS=1` 且 `LOGIN_TYPE NOT IN (9,10,11)`（9-退出、10-续期、11-刷新票据均不算登录）。`loggedIn`、`lastVisitTime`、`terminalType` 均按此口径。
 - **姓名/手机号**：库中为 SM4 密文，入参等值匹配（密文确定性加密），**不支持模糊**；出参解密为明文返回。
+- **userName 单值与 userNames 批量**：单值 `userName` 前后模糊（`LIKE %..%`，输入 `%`/`_` 会被当通配符）；批量 `userNames` **精确 IN**（批量粘贴按整账号匹配，避免 `user1` 误命中 `user11`）。两者同传 AND 叠加。
 
 ---
 
@@ -132,8 +134,9 @@ AdminUserController#accountList
 2. `realName`、`mobile` → SM4 加密写入 `realNameCipher`、`mobileCipher`（等值匹配用）。
 3. 日期 → 时间边界：`[start 当天 00:00:00, end 次日 00:00:00)`，注册与最近访问两组。
 4. `accountId`：纯数字 → `accountIdExact` 精确；否则 `accountIdLike` 模糊。
-5. `roleType` 经 `RoleTypeEnum` 校验（非法 400）→ `roleTypes`，含学生(4) 时置 `includeDefaultStudentRole`；`roleTypeList` 逐项校验（非法 400）。
-6. `terminalType` 归一为 `terminalTypes` 列表。
+5. `userNames`：trim → 去空 → 去重；空列表置 null（不拼条件）；超 500 条报 400「userNames 数量超上限：500」（不静默截断）。
+6. `roleType` 经 `RoleTypeEnum` 校验（非法 400）→ `roleTypes`，含学生(4) 时置 `includeDefaultStudentRole`；`roleTypeList` 逐项校验（非法 400）。
+7. `terminalType` 归一为 `terminalTypes` 列表。
 
 **分页主查询（pageAccountList SQL）**：
 ```sql
@@ -190,6 +193,17 @@ POST /admin/user/account-list
   "orgId": 1001,
   "roleType": 4,
   "isActivated": true,
+  "pageNum": 1,
+  "pageSize": 20
+}
+```
+
+批量账号精确查询（`userNames`，≤500 个）：
+
+```json
+POST /admin/user/account-list
+{
+  "userNames": ["s20240001", "s20240002", "t10086"],
   "pageNum": 1,
   "pageSize": 20
 }
