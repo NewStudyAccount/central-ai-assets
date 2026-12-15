@@ -33,7 +33,7 @@
 | userId | Long | `a.USER_ID =` | 按绑定用户（自然人）精确匹配 |
 | userIds | List\<Long> | `a.USER_ID IN` | 批量精确，与 `userId` AND 叠加 |
 | userName | String | `a.USER_NAME LIKE %..%` | 登录账号，模糊（自动 trim） |
-| userNames | List\<String> | `a.USER_NAME IN` | 登录账号**批量精确匹配**，上限 500（超限 400）；trim/去空/去重，空列表视为不传；与 `userName` 同时传入时 AND 叠加 |
+| userNames | List\<String> | `a.USER_NAME IN` | 登录账号**批量精确匹配**，上限 1000（超限 400；1000 为 Oracle IN 表达式上限）；trim/去空/去重，空列表视为不传；与 `userName` 同时传入时 AND 叠加 |
 | realName | String | SM4 加密后 `a.REAL_NAME = 密文` | 姓名**等值**（SM4 加密列无法模糊） |
 | mobile | String | SM4 加密后 `a.MOBILE = 密文` | 手机号**等值**（同上） |
 | employeeNo | String | `a.EMPLOYEE_NO LIKE %..%` | 学号/工号，模糊 |
@@ -134,7 +134,7 @@ AdminUserController#accountList
 2. `realName`、`mobile` → SM4 加密写入 `realNameCipher`、`mobileCipher`（等值匹配用）。
 3. 日期 → 时间边界：`[start 当天 00:00:00, end 次日 00:00:00)`，注册与最近访问两组。
 4. `accountId`：纯数字 → `accountIdExact` 精确；否则 `accountIdLike` 模糊。
-5. `userNames`：trim → 去空 → 去重；空列表置 null（不拼条件）；超 500 条报 400「userNames 数量超上限：500」（不静默截断）。
+5. `userNames`：trim → 去空 → 去重；空列表置 null（不拼条件）；超 1000 条报 400「userNames 数量超上限：1000」（不静默截断）。
 6. `roleType` 经 `RoleTypeEnum` 校验（非法 400）→ `roleTypes`，含学生(4) 时置 `includeDefaultStudentRole`；`roleTypeList` 逐项校验（非法 400）。
 7. `terminalType` 归一为 `terminalTypes` 列表。
 
@@ -198,7 +198,7 @@ POST /admin/user/account-list
 }
 ```
 
-批量账号精确查询（`userNames`，≤500 个）：
+批量账号精确查询（`userNames`，≤1000 个）：
 
 ```json
 POST /admin/user/account-list
