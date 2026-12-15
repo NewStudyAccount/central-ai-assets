@@ -56,7 +56,7 @@
 | 超限行为 | 报 400 `userNames 数量超上限：1000`，**不静默截断** |
 | 归一化 | trim → 去空 → 去重（保持传入顺序） |
 | 空列表/全空格 | 视为不传，不拼条件（与单值空串行为对齐） |
-| 与单值关系 | `userName`（模糊）与 `userNames`（精确）同传时 **AND 叠加**（与既有单值/列表约定一致） |
+| 与单值关系 | `userName`（模糊）与 `userNames`（精确）同传时取 **OR 并集**（组内 OR、组间 AND，2026-12-15 按前端实际场景确认调整，原 AND 交集弃用） |
 | 影响范围 | 仅账号维度 DTO + `accountListFilter`；`/admin/user/list` 不动 |
 
 ## 5. 改造设计（3 个改动点）
@@ -64,7 +64,7 @@
 ### 5.1 入参 — `AccountListQueryDTO.java`
 
 ```java
-@Schema(description = "用户名列表（精确匹配，批量查询，上限 1000；与 userName 同时传入时同时生效）")
+@Schema(description = "用户名列表（精确匹配，批量查询，上限 1000；与 userName 同时传入时两者取 OR 并集）")
 private List<String> userNames;
 ```
 
@@ -108,12 +108,22 @@ private static List<String> normalizeBatchValues(List<String> values, String fie
 紧随单值 `userName` 的 LIKE 条件之后：
 
 ```xml
-<!-- 批量用户名：精确 IN（Manager 已 trim/去空/去重）；与 userName 单值条件 AND 叠加 -->
-<if test="f.userNames != null and f.userNames.size() &gt; 0">
-    AND a.USER_NAME IN
-    <foreach collection="f.userNames" item="batchUserName" open="(" separator="," close=")">
-        #{batchUserName}
-    </foreach>
+<!-- 账号条件：单值模糊 与 批量精确 IN 同传时取 OR 并集；均无则不拼 -->
+<if test="(f.userName != null and f.userName != '') or (f.userNames != null and f.userNames.size() &gt; 0)">
+    AND (
+    <trim prefixOverrides="OR ">
+        <if test="f.userName != null and f.userName != ''">
+            OR a.USER_NAME LIKE '%' || #{f.userName} || '%'
+        </if>
+        <!-- 批量用户名：精确 IN（Manager 已 trim/去空/去重） -->
+        <if test="f.userNames != null and f.userNames.size() &gt; 0">
+            OR a.USER_NAME IN
+            <foreach collection="f.userNames" item="batchUserName" open="(" separator="," close=")">
+                #{batchUserName}
+            </foreach>
+        </if>
+    </trim>
+    )
 </if>
 ```
 
@@ -121,19 +131,29 @@ private static List<String> normalizeBatchValues(List<String> values, String fie
 
 ### 5.4 扩展：`employeeNos`（学号/工号批量，同口径追加）
 
-追加需求：工号字段 `employeeNo` 与账号逻辑一致支持批量。口径与 `userNames` **完全一致**（批量精确 IN、上限 1000、超限 400、空列表视为不传、与单值 AND 叠加），差异仅字段与列名：
+追加需求：工号字段 `employeeNo` 与账号逻辑一致支持批量。口径与 `userNames` **完全一致**（批量精确 IN、上限 1000、超限 400、空列表视为不传、与单值同传取 OR 并集），差异仅字段与列名：
 
 - 入参：`AccountListQueryDTO.employeeNos: List<String>`（单值 `employeeNo` 模糊语义不变）；
 - 归一化：复用 5.2 的 `normalizeBatchValues`（错误信息按字段名区分，如「employeeNos 数量超上限：1000」）；
 - SQL：条件挂 `a.EMPLOYEE_NO`，**仅加在 `accountListFilter`**（`userListFilter` 中的同名模糊条件未动，符合"仅当前接口"范围）。
 
 ```xml
-<!-- 批量学号/工号：精确 IN（Manager 已 trim/去空/去重）；与 employeeNo 单值条件 AND 叠加 -->
-<if test="f.employeeNos != null and f.employeeNos.size() &gt; 0">
-    AND a.EMPLOYEE_NO IN
-    <foreach collection="f.employeeNos" item="batchEmployeeNo" open="(" separator="," close=")">
-        #{batchEmployeeNo}
-    </foreach>
+<!-- 学号/工号条件：单值模糊 与 批量精确 IN 同传时取 OR 并集；均无则不拼 -->
+<if test="(f.employeeNo != null and f.employeeNo != '') or (f.employeeNos != null and f.employeeNos.size() &gt; 0)">
+    AND (
+    <trim prefixOverrides="OR ">
+        <if test="f.employeeNo != null and f.employeeNo != ''">
+            OR a.EMPLOYEE_NO LIKE '%' || #{f.employeeNo} || '%'
+        </if>
+        <!-- 批量学号/工号：精确 IN（Manager 已 trim/去空/去重） -->
+        <if test="f.employeeNos != null and f.employeeNos.size() &gt; 0">
+            OR a.EMPLOYEE_NO IN
+            <foreach collection="f.employeeNos" item="batchEmployeeNo" open="(" separator="," close=")">
+                #{batchEmployeeNo}
+            </foreach>
+        </if>
+    </trim>
+    )
 </if>
 ```
 
@@ -152,7 +172,7 @@ private static List<String> normalizeBatchValues(List<String> values, String fie
 2. `[]`、`null`、全空格/空串列表 → 不拼条件，等同全量（与单值空串行为一致，调用方注意）。
 3. 重复值、首尾空格 → 自动去重/trim，不影响结果。
 4. 含 `%`/`_` 的账号名：批量精确 IN 能准确命中（单值模糊路径行为不变，通配符仍生效）。
-5. 单值+批量同传为 AND：如 `userName="user"` + `userNames=["a","b"]`，结果是「名字含 user **且** 属于 a/b」的交集。
+5. 单值+批量同传为 **OR 并集**：如 `userName="user"` + `userNames=["a","b"]`，结果是「名字含 user **或** 属于 a/b」的并集；跨维度（账号×工号）之间仍为 AND。ID 类单值+列表（accountIds 等）保持 AND 交集不变。
 6. 空结果集正常返回空页，不报错。
 
 ## 8. 验证
@@ -164,7 +184,7 @@ private static List<String> normalizeBatchValues(List<String> values, String fie
 建议功能回归（联调/测试环境）：
 - [ ] 单值 `userName` 模糊回归不受影响；
 - [ ] `userNames`/`employeeNos` 批量精确命中/不命中；
-- [ ] 单值+批量同传 AND 交集正确（userName+userNames、employeeNo+employeeNos）；
+- [ ] 单值+批量同传 **OR 并集**正确（userName+userNames、employeeNo+employeeNos）；
 - [ ] 空列表、全空格、重复值、1001 条超限 400、恰好 1000 条放行（两个字段各验）；
 - [ ] 含 `%`/`_` 账号名批量可命中；
 - [ ] `/admin/account/statistics` 传 `userNames` 后计数与列表 `total` 一致。
@@ -173,6 +193,6 @@ private static List<String> normalizeBatchValues(List<String> values, String fie
 
 | 项 | 记录 |
 |---|---|
-| 代码 | `3d471bb8`（userNames 批量精确查询）+ `ac31276f`（上限 500→1000）+ `c3b740a3`（employeeNos 同口径批量，归一化抽公共方法），分支 `feature_1215_search_account_list`，**均待推送**（远端 `rwgit.renweishe.com` 凭证未配置） |
+| 代码 | `3d471bb8`（userNames 批量精确查询）+ `ac31276f`（上限 500→1000）+ `c3b740a3`（employeeNos 同口径批量，归一化抽公共方法）+ `f1cdfc9b`（单值+批量同传改 OR 并集），分支 `feature_1215_search_account_list`，**均待推送**（远端 `rwgit.renweishe.com` 凭证未配置） |
 | 接口文档 | [admin-user-account-list-接口文档.md](./admin-user-account-list-接口文档.md)，资产仓 `a66d399` + `6ce590b`（已推送） |
 | 请求示例 | `POST /admin/user/account-list` body：`{"userNames": ["s20240001","t10086"], "employeeNos": ["20240001","20240002"], "pageNum": 1, "pageSize": 20}` |

@@ -33,11 +33,11 @@
 | userId | Long | `a.USER_ID =` | 按绑定用户（自然人）精确匹配 |
 | userIds | List\<Long> | `a.USER_ID IN` | 批量精确，与 `userId` AND 叠加 |
 | userName | String | `a.USER_NAME LIKE %..%` | 登录账号，模糊（自动 trim） |
-| userNames | List\<String> | `a.USER_NAME IN` | 登录账号**批量精确匹配**，上限 1000（超限 400；1000 为 Oracle IN 表达式上限）；trim/去空/去重，空列表视为不传；与 `userName` 同时传入时 AND 叠加 |
+| userNames | List\<String> | `a.USER_NAME IN` | 登录账号**批量精确匹配**，上限 1000（超限 400；1000 为 Oracle IN 表达式上限）；trim/去空/去重，空列表视为不传；与 `userName` 同时传入时两者取 **OR 并集** |
 | realName | String | SM4 加密后 `a.REAL_NAME = 密文` | 姓名**等值**（SM4 加密列无法模糊） |
 | mobile | String | SM4 加密后 `a.MOBILE = 密文` | 手机号**等值**（同上） |
 | employeeNo | String | `a.EMPLOYEE_NO LIKE %..%` | 学号/工号，模糊 |
-| employeeNos | List\<String> | `a.EMPLOYEE_NO IN` | 学号/工号**批量精确匹配**，上限 1000（超限 400；1000 为 Oracle IN 表达式上限）；trim/去空/去重，空列表视为不传；与 `employeeNo` 同时传入时 AND 叠加 |
+| employeeNos | List\<String> | `a.EMPLOYEE_NO IN` | 学号/工号**批量精确匹配**，上限 1000（超限 400；1000 为 Oracle IN 表达式上限）；trim/去空/去重，空列表视为不传；与 `employeeNo` 同时传入时两者取 **OR 并集** |
 | orgId / orgIds | Long / List\<Long> | `a.ORG_ID = / IN` | 所属机构（账号表 ORG_ID） |
 | orgName | String | `o.ORG_NAME LIKE %..%` | 机构名称模糊（经 JOIN 机构表） |
 | nodeId / nodeIds | Long / List\<Long> | `EXISTS(HUB_TF_ACCOUNT_ORG_NODE_ROLE r.NODE_ID =/IN ...)` | 所属院系 = 组织节点 ID，按角色关联行匹配 |
@@ -57,7 +57,7 @@
 | pageNum | Integer | 默认 1（<1 兜底 1） | 页码 |
 | pageSize | Integer | 默认 10（<1 兜底 10） | 每页条数（无上限截断） |
 
-**叠加规则**：同名单值条件（如 `orgId`）与列表条件（如 `orgIds`）同时传入时**同时生效（AND）**；不同字段之间均为 AND。
+**叠加规则**：同名单值条件（如 `orgId`）与列表条件（如 `orgIds`）同时传入时**同时生效（AND）**；不同字段之间均为 AND。**例外**：`userName`+`userNames`、`employeeNo`+`employeeNos` 这两组同名条件同传时取 **OR 并集**（单值模糊命中或批量列表命中任一即返回），组内 OR、组间 AND。
 
 ### 2.2 内部字段（Manager 注入，调用方无需传）
 
@@ -69,7 +69,7 @@
 - **学生默认兜底**：账号**无任何角色记录**时展示为学生（roleType=4）。筛选 `roleType=4` 时按 `NOT EXISTS(角色行) OR 最新角色=4` 匹配，与展示口径一致；`roleTypeList` 含 4 时同理。
 - **真实登录**：`LOGIN_STATUS=1` 且 `LOGIN_TYPE NOT IN (9,10,11)`（9-退出、10-续期、11-刷新票据均不算登录）。`loggedIn`、`lastVisitTime`、`terminalType` 均按此口径。
 - **姓名/手机号**：库中为 SM4 密文，入参等值匹配（密文确定性加密），**不支持模糊**；出参解密为明文返回。
-- **userName/userNames 与 employeeNo/employeeNos**：单值前后模糊（`LIKE %..%`，输入 `%`/`_` 会被当通配符）；批量**精确 IN**（整值匹配，避免 `user1` 误命中 `user11`）。同名单值与批量同传 AND 叠加。
+- **userName/userNames 与 employeeNo/employeeNos**：单值前后模糊（`LIKE %..%`，输入 `%`/`_` 会被当通配符）；批量**精确 IN**（整值匹配，避免 `user1` 误命中 `user11`）。同名单值与批量同传时取 **OR 并集**（组内 OR、组间 AND）。
 
 ---
 
@@ -258,7 +258,7 @@ POST /admin/user/account-list
 ## 7. 边界与注意点
 
 1. **注销账号**默认查不出；`includeCancelled=true` 才包含，此时 `status=3` 可只查注销。
-2. **单值 + 列表条件 AND 叠加**：如同时传 `accountIds=[1,2]` 与 `accountId="3"`，结果为空（两个条件都要满足）。
+2. **单值 + 列表条件叠加**：ID 类（accountId/accountIds、userId/userIds、orgId/orgIds 等）为 **AND 交集**——如同时传 `accountIds=[1,2]` 与 `accountId="3"`，结果为空（两个条件都要满足）；字符串批量组（userName/userNames、employeeNo/employeeNos）为 **OR 并集**，同传时命中任一即返回。
 3. **姓名/手机号只能等值**（SM4 密文匹配），传部分姓名/号段查不到。
 4. **角色口径**：`roleType` 过滤的是「最新添加」角色，不是历史任一角色；无角色记录账号展示为学生，且 `roleType=4` 筛选包含它们。
 5. **`roleType` / `roleTypeList` 非法值**（不在 1-6）直接 400：`角色类型 roleType 非法：x`。
