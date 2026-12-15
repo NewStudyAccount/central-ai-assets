@@ -1,4 +1,4 @@
-# userName 批量查询改造方案（账号管理分页列表）
+# userName / employeeNo 批量查询改造方案（账号管理分页列表）
 
 > 服务：`central-service/central-service-user`
 > 范围：仅 `POST /admin/user/account-list`（账号维度，`AccountListQueryDTO`），不动 `/admin/user/list`（自然人维度）
@@ -73,24 +73,33 @@ private List<String> userNames;
 类顶部新增常量：
 
 ```java
-/** 批量用户名上限（1000 为 Oracle IN 列表表达式上限，不可再调大） */
-private static final int MAX_BATCH_USER_NAMES = 1000;
+/** 批量字符串条件上限（1000 为 Oracle IN 列表表达式上限，不可再调大） */
+private static final int MAX_BATCH_IN_VALUES = 1000;
 ```
 
-`prepareAccountListFilters`（与 accountId 解析、角色/终端校验同一预处理环节）新增：
+`prepareAccountListFilters`（与 accountId 解析、角色/终端校验同一预处理环节）新增调用；归一化抽为公共方法，批量字段复用：
 
 ```java
-// 批量用户名：trim/去空/去重后精确 IN；空集合视为不传；超上限拒绝（不静默截断）
-if (f.getUserNames() != null) {
-    List<String> userNames = f.getUserNames().stream()
+// 批量用户名/学号工号：trim/去空/去重后精确 IN；空集合视为不传；超上限拒绝（不静默截断）
+f.setUserNames(normalizeBatchValues(f.getUserNames(), "userNames"));
+f.setEmployeeNos(normalizeBatchValues(f.getEmployeeNos(), "employeeNos"));
+```
+
+```java
+/** 批量字符串条件归一化：trim/去空/去重；空集合返回 null（视为不传）；超上限报 400（不静默截断）。 */
+private static List<String> normalizeBatchValues(List<String> values, String fieldName) {
+    if (values == null) {
+        return null;
+    }
+    List<String> normalized = values.stream()
             .filter(StringUtils::isNotBlank)
             .map(String::trim)
             .distinct()
             .toList();
-    if (userNames.size() > MAX_BATCH_USER_NAMES) {
-        throw BizException.badRequest("userNames 数量超上限：" + MAX_BATCH_USER_NAMES);
+    if (normalized.size() > MAX_BATCH_IN_VALUES) {
+        throw BizException.badRequest(fieldName + " 数量超上限：" + MAX_BATCH_IN_VALUES);
     }
-    f.setUserNames(userNames.isEmpty() ? null : userNames);
+    return normalized.isEmpty() ? null : normalized;
 }
 ```
 
@@ -110,18 +119,36 @@ if (f.getUserNames() != null) {
 
 出参 `AccountAdminListVO`、分页、排序（`CREATED_TIME DESC, ID DESC`）均不涉及。
 
+### 5.4 扩展：`employeeNos`（学号/工号批量，同口径追加）
+
+追加需求：工号字段 `employeeNo` 与账号逻辑一致支持批量。口径与 `userNames` **完全一致**（批量精确 IN、上限 1000、超限 400、空列表视为不传、与单值 AND 叠加），差异仅字段与列名：
+
+- 入参：`AccountListQueryDTO.employeeNos: List<String>`（单值 `employeeNo` 模糊语义不变）；
+- 归一化：复用 5.2 的 `normalizeBatchValues`（错误信息按字段名区分，如「employeeNos 数量超上限：1000」）；
+- SQL：条件挂 `a.EMPLOYEE_NO`，**仅加在 `accountListFilter`**（`userListFilter` 中的同名模糊条件未动，符合"仅当前接口"范围）。
+
+```xml
+<!-- 批量学号/工号：精确 IN（Manager 已 trim/去空/去重）；与 employeeNo 单值条件 AND 叠加 -->
+<if test="f.employeeNos != null and f.employeeNos.size() &gt; 0">
+    AND a.EMPLOYEE_NO IN
+    <foreach collection="f.employeeNos" item="batchEmployeeNo" open="(" separator="," close=")">
+        #{batchEmployeeNo}
+    </foreach>
+</if>
+```
+
 ## 6. 影响面
 
 | 接口 | 影响 |
 |---|---|
-| `POST /admin/user/account-list` | 新增 `userNames` 入参，其余行为不变 |
+| `POST /admin/user/account-list` | 新增 `userNames`、`employeeNos` 入参，其余行为不变 |
 | `POST /admin/account/statistics` | 与列表**共用同一 DTO 与 `accountListFilter`**，自动获得批量能力；其契约本就是"请求体与 account-list 相同"，口径保持一致 |
 | `POST /admin/user/list`（及按用户统计） | **不受影响**（`UserListQueryDTO`/`userListFilter` 未动） |
 | 其它写操作接口 | 不涉及（只读查询改造） |
 
 ## 7. 边界与异常
 
-1. 传 1001 条 → 400「userNames 数量超上限：1000」；恰好 1000 条放行（Oracle IN 边界值可用）。
+1. 传 1001 条 → 400「<字段名> 数量超上限：1000」；恰好 1000 条放行（Oracle IN 边界值可用）。
 2. `[]`、`null`、全空格/空串列表 → 不拼条件，等同全量（与单值空串行为一致，调用方注意）。
 3. 重复值、首尾空格 → 自动去重/trim，不影响结果。
 4. 含 `%`/`_` 的账号名：批量精确 IN 能准确命中（单值模糊路径行为不变，通配符仍生效）。
@@ -136,9 +163,9 @@ if (f.getUserNames() != null) {
 
 建议功能回归（联调/测试环境）：
 - [ ] 单值 `userName` 模糊回归不受影响；
-- [ ] `userNames` 批量精确命中/不命中；
-- [ ] 单值+批量同传 AND 交集正确；
-- [ ] 空列表、全空格、重复值、1001 条超限 400、恰好 1000 条放行；
+- [ ] `userNames`/`employeeNos` 批量精确命中/不命中；
+- [ ] 单值+批量同传 AND 交集正确（userName+userNames、employeeNo+employeeNos）；
+- [ ] 空列表、全空格、重复值、1001 条超限 400、恰好 1000 条放行（两个字段各验）；
 - [ ] 含 `%`/`_` 账号名批量可命中；
 - [ ] `/admin/account/statistics` 传 `userNames` 后计数与列表 `total` 一致。
 
@@ -146,6 +173,6 @@ if (f.getUserNames() != null) {
 
 | 项 | 记录 |
 |---|---|
-| 代码 | `3d471bb8`（功能：新增 userNames 批量精确查询）+ `ac31276f`（上限 500→1000），分支 `feature_1215_search_account_list`，**待推送**（远端 `rwgit.renweishe.com` 凭证未配置） |
+| 代码 | `3d471bb8`（userNames 批量精确查询）+ `ac31276f`（上限 500→1000）+ `c3b740a3`（employeeNos 同口径批量，归一化抽公共方法），分支 `feature_1215_search_account_list`，**均待推送**（远端 `rwgit.renweishe.com` 凭证未配置） |
 | 接口文档 | [admin-user-account-list-接口文档.md](./admin-user-account-list-接口文档.md)，资产仓 `a66d399` + `6ce590b`（已推送） |
-| 请求示例 | `POST /admin/user/account-list` body：`{"userNames": ["s20240001","t10086"], "pageNum": 1, "pageSize": 20}` |
+| 请求示例 | `POST /admin/user/account-list` body：`{"userNames": ["s20240001","t10086"], "employeeNos": ["20240001","20240002"], "pageNum": 1, "pageSize": 20}` |
